@@ -21,20 +21,36 @@ float wv(float a){ return uAmp*(.62*sin(a*5.+uT*1.25+line*1.5)+.28*sin(a*9.-uT*1
 float dw(float a){ return uAmp*(3.1*cos(a*5.+uT*1.25+line*1.5)+2.52*cos(a*9.-uT*1.1+line*.9)+1.6*cos(a*16.+uT*1.7+line*2.)); }
 `;
 
-export function makeSteps(renderer) {
-  renderer.localClippingEnabled = true;
-  const clip = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)];
-  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .1, 140);
-  const env = new RoomEnvironment(), pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .04).texture; scene.environmentIntensity = .62; env.dispose(); pm.dispose();
-  // the veil: five soft lights behind the steps, each one comes on with its level
-  const gu = { uAsp: { value: 1 }, uP: { value: GLOW.map(() => new THREE.Vector4(.5, .5, .2, 0)) }, uC: { value: GLOW.map(c => new THREE.Color(c).convertLinearToSRGB()) } };
-  const veil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: gu, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,1.,1.); }',
+// five soft lights in the level colours behind the scene (the original deck's look)
+export function makeVeil(colors) {
+  const gu = { uAsp: { value: 1 }, uP: { value: colors.map(() => new THREE.Vector4(.5, .5, .2, 0)) }, uC: { value: colors.map(c => new THREE.Color(c).convertLinearToSRGB()) } };
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: gu, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,1.,1.); }',
     fragmentShader: `varying vec2 v; uniform float uAsp; uniform vec4 uP[5]; uniform vec3 uC[5];
       void main(){ vec3 sum=vec3(0.); float w=0., keep=1.;
         for(int i=0;i<5;i++){ vec2 d=(v-uP[i].xy)*vec2(uAsp,1.); float a=uP[i].w*exp(-dot(d,d)/(uP[i].z*uP[i].z)); sum+=uC[i]*a; w+=a; keep*=1.-min(a,1.); }
         vec3 c=mix(vec3(.957,.965,.984),sum/max(w,.0001),(1.-keep)*smoothstep(.02,.3,v.y));
         c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/200.; gl_FragColor=vec4(c,1.); }` }));
-  veil.frustumCulled = false; veil.renderOrder = -10; scene.add(veil);
+  mesh.frustumCulled = false; mesh.renderOrder = -10; return { gu, mesh };
+}
+// one ring of the voice: nine fine lines that move as a wave
+export function band(r, i) {
+  const u = { uT: { value: 0 }, uAmp: { value: .02 } }, geo = mergeGeometries(Array.from({ length: LINES }, (_, j) => { const o = (j - (LINES - 1) / 2), g = new THREE.TorusGeometry(r + o * GAP, .0125, 8, 200 + i * 45);
+    g.setAttribute('line', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(o / 4), 1)); return g; }));
+  const patch = m => { m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u);
+    sh.vertexShader = WAVE + sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+      { float a=atan(position.y,position.x); vec3 tg=vec3(-sin(a),cos(a),0.); objectNormal=normalize(objectNormal-tg*(dw(a)/${r.toFixed(2)})*objectNormal.z); }`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed.z+=wv(atan(position.y,position.x));`); }; m.customProgramCacheKey = () => 'ring' + i + m.type; return m; };
+  const mesh = new THREE.Mesh(geo, patch(new THREE.MeshPhysicalMaterial({ color: COLORS[i], roughness: .42 })));
+  mesh.rotation.x = -Math.PI / 2; mesh.castShadow = true; mesh.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+  return { mesh, u };
+}
+
+export function makeSteps(renderer) {
+  renderer.localClippingEnabled = true;
+  const clip = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)];
+  const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .1, 140);
+  const env = new RoomEnvironment(), pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .04).texture; scene.environmentIntensity = .62; env.dispose(); pm.dispose();
+  const { gu, mesh: veil } = makeVeil(GLOW); scene.add(veil);
   const sun = new THREE.DirectionalLight('#ffffff', 2.3); sun.position.set(-4.5, 10, 6.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 7, bottom: -6, near: 1, far: 26 }); sun.shadow.radius = 6; sun.shadow.bias = -.0004; sun.shadow.normalBias = .025; scene.add(sun);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ color: '#0E2456', opacity: .13 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
@@ -73,14 +89,7 @@ export function makeSteps(renderer) {
   /* ---------- the voice: five bands of fine lines ---------- */
   const voice = new THREE.Group(); scene.add(voice);
   const rings = RADII.map((r, i) => {
-    const u = { uT: { value: 0 }, uAmp: { value: .02 } }, geo = mergeGeometries(Array.from({ length: LINES }, (_, j) => { const o = (j - (LINES - 1) / 2), g = new THREE.TorusGeometry(r + o * GAP, .0125, 8, 200 + i * 45);
-      g.setAttribute('line', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(o / 4), 1)); return g; }));
-    const patch = m => { m.onBeforeCompile = sh => { Object.assign(sh.uniforms, u);
-      sh.vertexShader = WAVE + sh.vertexShader.replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        { float a=atan(position.y,position.x); vec3 tg=vec3(-sin(a),cos(a),0.); objectNormal=normalize(objectNormal-tg*(dw(a)/${r.toFixed(2)})*objectNormal.z); }`)
-        .replace('#include <begin_vertex>', `#include <begin_vertex>\n transformed.z+=wv(atan(position.y,position.x));`); }; m.customProgramCacheKey = () => 'ring' + i + m.type; return m; };
-    const mesh = new THREE.Mesh(geo, patch(new THREE.MeshPhysicalMaterial({ color: COLORS[i], roughness: .42 })));
-    mesh.rotation.x = -Math.PI / 2; mesh.castShadow = true; mesh.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+    const { mesh, u } = band(r, i);
     voice.add(mesh); return { mesh, u, show: 0, act: 0 };
   });
   const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL, 64, 64), new THREE.MeshPhysicalMaterial({ color: '#E0303B', roughness: .25, clearcoat: 1, clearcoatRoughness: .08 })); ball.castShadow = true; scene.add(ball);

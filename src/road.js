@@ -12,9 +12,9 @@ const UP = -Math.PI / 2 - Math.atan2(P[N - 1].z - P[0].z, P[N - 1].x - P[0].x); 
 const RADII = [.6, 1.08, 1.56, 2.04, 2.52], PALE = new THREE.Color('#DCE3F0');
 const LIGHT = [[0, '#5DB9F4'], [2, '#F6C757'], [4, '#5FC07D'], [5, '#5DB9F4'], [7, '#8FA6E6']];   // which stop each soft light follows
 
-export function makeRoad(renderer, environment) {
+export function makeRoad(renderer, environment, cards) {   // cards: glass cards instead of mirrors and stages (?try=c)
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .1, 160); scene.environment = environment; scene.environmentIntensity = .62;
-  const { gu, mesh: veil } = makeVeil(LIGHT.map(l => l[1])); scene.add(veil);
+  const { gu, mesh: veil } = makeVeil(cards ? cards.glow : LIGHT.map(l => l[1])); scene.add(veil);
   const sun = new THREE.DirectionalLight('#ffffff', 2.3); sun.position.set(-4.5, 10, 6.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -9.5, right: 9.5, top: 7, bottom: -7, near: 1, far: 30 }); sun.shadow.radius = 5; sun.shadow.bias = -.0004; sun.shadow.normalBias = .02; scene.add(sun);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), new THREE.ShadowMaterial({ color: '#0E2456', opacity: .13 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
@@ -37,14 +37,25 @@ export function makeRoad(renderer, environment) {
 
   /* ---------- the stops ---------- */
   const round = (R, h, e = .045) => { const p = [new THREE.Vector2(0, 0), new THREE.Vector2(R, 0), new THREE.Vector2(R, .0015), new THREE.Vector2(R, .003)]; for (let k = 0; k <= 8; k++) { const q = k / 8 * Math.PI / 2; p.push(new THREE.Vector2(R - e + Math.cos(q) * e, h - e + Math.sin(q) * e)); } p.push(new THREE.Vector2(0, h)); return new THREE.LatheGeometry(p, 96); };
-  const TIERS = { mirror: [[.78, .15]], stage: [[.8, .13], [.58, .27]], system: [[.8, .15]], final: [[.84, .15], [.64, .32], [.44, .49]] };
+  const TIERS = { card: [[.3, .085]], mirror: [[.78, .15]], stage: [[.8, .13], [.58, .27]], system: [[.8, .15]], final: [[.84, .15], [.64, .32], [.44, .49]] };
   const normal = new THREE.Vector3(Math.sin(FACE), 0, Math.cos(FACE));
   const stops = STOPS.map((s, i) => {
     const grp = new THREE.Group(); grp.position.copy(P[i]); scene.add(grp); const paint = [], own = (geo, tint = 0) => { const col = new THREE.Color(s.c[0]).lerp(new THREE.Color(s.kind === 'final' ? '#5E7FCB' : '#fff'), tint);
       const m = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: col.clone(), roughness: .36, clearcoat: .55, clearcoatRoughness: .2 })); m.castShadow = m.receiveShadow = true; m.userData.i = i; paint.push([m.material, col]); grp.add(m); return m; };
-    const tiers = TIERS[s.kind]; tiers.forEach(([R, h], k) => own(round(R, h), k * .16));
+    const kind = cards ? 'card' : s.kind, tiers = TIERS[kind]; tiers.forEach(([R, h], k) => own(round(R, h), k * .16));
     const o = { s, grp, paint, on: 1, up: 1, top: tiers[tiers.length - 1][1], flat: tiers[tiers.length - 1][0], u: U[i], pickable: [...grp.children] };
 
+    if (cards) {
+      const CW = 1.62, CH = 1.85, g = new THREE.Group(); g.position.set(0, .1, -.5); grp.add(g); o.rise = g; const cv = document.createElement('canvas'); cv.width = 852; cv.height = 972; const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(CW, CH), new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthWrite: false })); m.position.y = CH / 2; m.renderOrder = 1; m.userData.i = i; g.add(m); o.pickable.push(m); o.card = { cv, tex, m };
+      const sh = new THREE.Mesh(new THREE.PlaneGeometry(CW * .9, .02), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); sh.castShadow = true; sh.position.y = .1; g.add(sh);
+      o.draw = () => { const c = cv.getContext('2d'), en = document.documentElement.classList.contains('en'), F = '"Sora","PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif', rr = (x, y, w, h, r) => { c.beginPath(); c.roundRect(x, y, w, h, r); }; c.clearRect(0, 0, 852, 972);
+        let q = c.createLinearGradient(0, 0, 500, 972); q.addColorStop(0, 'rgba(255,255,255,.78)'); q.addColorStop(1, 'rgba(255,255,255,.46)'); rr(6, 6, 840, 960, 96); c.fillStyle = q; c.fill(); c.lineWidth = 7; c.strokeStyle = 'rgba(255,255,255,.95)'; c.stroke();
+        c.translate(0, -62); rr(256, 130, 340, 340, 92); q = c.createLinearGradient(256, 130, 520, 470); q.addColorStop(0, 'rgba(255,255,255,.95)'); q.addColorStop(1, cards.hue[i][0] + '38'); c.fillStyle = q; c.fill(); c.lineWidth = 5; c.strokeStyle = '#fff'; c.stroke();
+        c.save(); c.translate(330, 204); c.scale(8, 8); c.lineWidth = 1.9; c.lineCap = c.lineJoin = 'round'; c.strokeStyle = cards.hue[i][0]; c.stroke(new Path2D(cards.icons[i])); c.restore();
+        c.textAlign = 'center'; c.fillStyle = '#0E2456'; c.font = `600 98px ${F}`; let line = '', y = 600; s.n.split(' ').forEach(t => { const n = line ? line + ' ' + t : t; if (c.measureText(n).width > 740) { c.fillText(line, 426, y); y += 108; line = t; } else line = n; }); c.fillText(line, 426, y); if (!en) { c.fillStyle = '#46557A'; c.font = `500 74px ${F}`; c.fillText(s.nz, 426, y + 106); } c.translate(0, 62); tex.needsUpdate = true; }; o.draw();
+      return o;
+    }
     if (s.kind === 'mirror') {   // the mirror only paints inside its own frame (stencil), so the reflection is cut by the frame
       const c = new THREE.Vector3(-Math.sin(FACE) * .44, o.top + MR + .02, -Math.cos(FACE) * .44), g = new THREE.Group(), g0 = new THREE.Group(); g0.position.set(c.x, o.top, c.z); g0.rotation.y = FACE; g.position.y = c.y - o.top; g0.add(g); grp.add(g0); o.rise = g0;
       const frame = own(new THREE.TorusGeometry(MR, .042, 20, 120)); g.add(frame);
@@ -67,7 +78,7 @@ export function makeRoad(renderer, environment) {
     }
     return o;
   });
-  const write = () => { const en = document.documentElement.classList.contains('en'); stops.forEach(o => (o.cards || []).forEach(c => { const g = c.cv.getContext('2d'), F = '"Sora","PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif'; g.clearRect(0, 0, 480, 336);
+  const write = () => { if (cards) return stops.forEach(o => o.draw()); const en = document.documentElement.classList.contains('en'); stops.forEach(o => (o.cards || []).forEach(c => { const g = c.cv.getContext('2d'), F = '"Sora","PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif'; g.clearRect(0, 0, 480, 336);
     g.fillStyle = '#2E9E50'; g.fillRect(40, 58, 56, 12); g.fillStyle = '#0E2456'; const w = c.r[0].split(' '), two = w.length > 1; g.font = `600 62px ${F}`; g.fillText(w[0], 38, 146); if (two) g.fillText(w[1], 38, 212); if (!en) { g.fillStyle = '#46557A'; g.font = `500 48px ${F}`; g.fillText(c.r[1], 38, two ? 288 : 216); } c.tex.needsUpdate = true; })); };
   write();
 
@@ -91,14 +102,15 @@ export function makeRoad(renderer, environment) {
 
       stops.forEach((o, n) => {
         const lit = all || n < i || (n === i && run.k > .55) ? 1 : 0; o.on = damp(o.on, lit, 3.4 * k, dt); o.paint.forEach(([m, c]) => m.color.copy(PALE).lerp(c, .1 + .9 * o.on));
-        if (o.rise) { const a = port && all ? UP : FACE, back = o.cards ? .5 : .44; o.rise.rotation.y = a; o.rise.position.x = -Math.sin(a) * back; o.rise.position.z = -Math.cos(a) * back; o.up = damp(o.up, all || (n === i && run.k > .5) ? 1 : 0, (n === i ? 4.2 : 7) * k, dt); o.rise.visible = o.up > .02; o.rise.scale.setScalar(Math.max(.02, o.up)); }
+        if (cards) { const e = all || n >= i ? 1 : 0; o.up = damp(o.up, e, (e ? 3.6 : 6) * k, dt); o.card.m.material.opacity = o.up * (all || n === i ? 1 : .7); o.rise.visible = o.up > .02; o.rise.scale.setScalar(.6 + .4 * o.up); o.rise.rotation.y = view.yaw * .8; }
+        else if (o.rise) { const a = port && all ? UP : FACE, back = o.cards ? .5 : .44; o.rise.rotation.y = a; o.rise.position.x = -Math.sin(a) * back; o.rise.position.z = -Math.cos(a) * back; o.up = damp(o.up, all || (n === i && run.k > .5) ? 1 : 0, (n === i ? 4.2 : 7) * k, dt); o.rise.visible = o.up > .02; o.rise.scale.setScalar(Math.max(.02, o.up)); }
         if (o.ghost) { o.glass.uniforms.on.value = o.on; const near = ball.position.distanceTo(o.grp.position) < 1.1; o.ghost.visible = near && o.up > .5;
           if (near) { gp.copy(ball.position).sub(o.c); o.ghost.position.copy(ball.position).addScaledVector(normal, -2 * gp.dot(normal)); }
           o.rings.forEach((b, q) => { b.show = damp(b.show, near && landed && n === i ? 1 : 0, (2.6 - q * .35) * k, dt); b.mesh.visible = near && b.show > .03; const s = .3 * b.show; b.mesh.scale.set(s, s, .3); b.u.uT.value = t + q * 3; b.u.uAmp.value = .11; }); }
         if (o.cards) o.cards.forEach((c, q) => { const e = damp(c.e ?? 1, lit, (3.4 - (q % 3) * .5) * k, dt); c.e = e; const yy = c.y + Math.sin(t * .9 + q * 1.1) * .012 - (1 - e) * .12; c.box.position.y = c.face.position.y = yy; c.face.material.opacity = e; c.box.material.color.copy(PALE).lerp(WHITE, e); });
       });
 
-      voice.position.copy(ball.position); const cur = STOPS[i], many = step > 0 && landed ? (cur && cur.voice) || 0 : 0;
+      voice.position.copy(ball.position); const cur = STOPS[i], many = step > 0 && landed ? (cur && !cards && cur.voice) || 0 : 0;
       rings.forEach((r, n) => { r.show = damp(r.show, n < many ? 1 : 0, (n < many ? 3 - n * .3 : 9) * k, dt); r.mesh.visible = r.show > .03; r.mesh.scale.set(r.show, r.show, 1); r.u.uT.value = t + n * 3; r.u.uAmp.value = n === many - 1 ? .11 : .035; });
 
       if (!st.grab) { st.yaw = damp(st.yaw, 0, 1.1, dt); st.pitch = damp(st.pitch, 0, 1.1, dt); }
@@ -106,12 +118,14 @@ export function makeRoad(renderer, environment) {
         ? (port ? { x: 0, y: 0, z: 0, d: 50, ox: -.21, oy: .095, yaw: UP, pitch: .98 } : { x: 0, y: .4, z: 0, d: Math.max(17, 8.75 / (half * asp)), ox: .034, oy: .125, yaw: -.04, pitch: .46 })
         : (port ? { x: p.x, y: p.y + .6, z: p.z, d: Math.max(7.6, (1.25 + big * .35) / (half * asp)), ox: 0, oy: .19, yaw: -.3, pitch: .34 }
           : { x: p.x, y: .62, z: p.z, d: (6.1 + big) * Math.max(1, 1.5 / asp), ox: .2, oy: .03, yaw: -.3, pitch: .33 });
+      if (cards && all && !port) Object.assign(v, { y: .9, pitch: .3, oy: .13, d: Math.max(17, 8.6 / (half * asp)) }); if (cards && !all) { v.y = .8; v.pitch = .2; v.d *= .97; if (port) { v.d *= 1.16; v.oy += .05; } else v.yaw = -.36; }
       for (const q in v) view[q] = damp(view[q], v[q], 1.75 * k, dt);
       const yaw = view.yaw + st.yaw + (port && all ? 0 : Math.sin(t * .22) * .025), pitch = Math.max(.05, view.pitch + st.pitch);
       cam.aspect = asp; cam.position.set(view.x + Math.sin(yaw) * Math.cos(pitch) * view.d, view.y + Math.sin(pitch) * view.d, view.z + Math.cos(yaw) * Math.cos(pitch) * view.d); cam.lookAt(view.x, view.y, view.z);
       cam.setViewOffset(w, h, -w * view.ox, -h * view.oy, w, h); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       gu.uAsp.value = asp;
-      LIGHT.forEach(([n], q) => { const g = gu.uP.value[q], hot = !all && n === i; gp.set(P[n].x + Math.sin(t * .23 + q * 2) * .18, all ? .9 : 1, P[n].z - 1).project(cam); g.x = gp.x * .5 + .5; g.y = gp.y * .5 + .5; g.z = (all ? 2.1 : hot ? 2 : 1.7) / (view.d * half * 2); g.w = damp(g.w, stops[n].on * (all ? .46 : hot ? .5 : .36), 2.4 * k, dt); });
+      if (cards) gu.uP.value.forEach((g, q) => { const n = q * 7 / 4, a = P[Math.floor(n)], b = P[Math.ceil(n)]; gp.copy(a).lerp(b, n % 1); gp.y = 1.1; gp.z -= 1; gp.project(cam); g.x = gp.x * .5 + .5; g.y = gp.y * .5 + .5 + Math.sin(t * .2 + q) * .015; g.z = 2.7 / (view.d * half * 2); g.w = all ? .7 : .32; });
+      else LIGHT.forEach(([n], q) => { const g = gu.uP.value[q], hot = !all && n === i; gp.set(P[n].x + Math.sin(t * .23 + q * 2) * .18, all ? .9 : 1, P[n].z - 1).project(cam); g.x = gp.x * .5 + .5; g.y = gp.y * .5 + .5; g.z = (all ? 2.1 : hot ? 2 : 1.7) / (view.d * half * 2); g.w = damp(g.w, stops[n].on * (all ? .46 : hot ? .5 : .36), 2.4 * k, dt); });
       if (all && tags) tags.forEach((el, n) => { if (port) gp.set(P[n].x + Math.cos(UP) * .98, .1, P[n].z - Math.sin(UP) * .98); else gp.set(P[n].x, 0, P[n].z + 1.02); gp.project(cam); el.style.transform = `translate(${((gp.x * .5 + .5) * w).toFixed(1)}px,${((.5 - gp.y * .5) * h).toFixed(1)}px)`; });
     },
   };

@@ -6,11 +6,15 @@ import { makePictures } from './pictures.js';
 import { makeRoad } from './road.js';
 import { KINDS, STOPS } from './road-data.js';
 import { makeSteps } from './steps.js';
+import { hues, LOOKS } from './try.js';
 
+const TRY = (q => q.has('try') ? (LOOKS[q.get('try')] ? q.get('try') : 'a') : '')(new URLSearchParams(location.search));   // comparing looks for the System page
+if (TRY) STOPS.forEach((s, i) => { s.c = hues(TRY)[i]; s.kind = ''; });
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)], B = document.body, R = document.documentElement;
 const PAGES = [{ n: 'Opening', z: '开场', steps: 3, tone: 'dark' }, { n: 'Levels', z: '学习阶段', steps: 7, tone: 'light' }, { n: 'System', z: '学习系统', steps: STOPS.length + 2, tone: 'light' }];
 const zh = t => `<span class="zh">${t}</span>`;
 let page = 0, step = 0, busy = false;
+if (TRY) { B.classList.add('try', 'try-' + TRY); const n = document.createElement('nav'); n.id = 'looks'; n.setAttribute('aria-label', 'Compare looks'); n.innerHTML = ['a', 'b', 'c'].map(v => `<a href="?try=${v}#3-0"${v === TRY ? ' aria-current="page"' : ''}>${v.toUpperCase()}</a>`).join(''); $('.top').insertBefore(n, $('.top__r')); }
 
 /* ---------- words ---------- */
 $('#lCopy').innerHTML = LEVELS.map((l, i) => { const c = FIVEC[i]; return `<div class="copy" data-from="${i + 1}" data-to="${i + 1}" style="--c:${INK[i]}">
@@ -88,6 +92,7 @@ const next = () => open ? walk(1) : step < PAGES[page].steps - 1 ? go(page, step
 const prev = () => open ? walk(-1) : step ? go(page, step - 1) : page && go(page - 1, PAGES[page - 1].steps - 1);
 $('#next').onclick = next; $('#prev').onclick = prev;
 $$('#lvNav button').forEach(b => b.onclick = () => go(1, +b.dataset.s)); $$('#rdNav button,#stops button').forEach(b => b.onclick = () => go(2, +b.dataset.s));
+$('#tryA').onclick = e => { const b = e.target.closest('[data-go]'); if (b) go(2, +b.dataset.go); };
 const world = () => page === 1 ? rings : page === 2 ? road : null;   // the 3D scene of this page, if it has one
 $$('#pages button').forEach(b => b.onclick = () => go(+b.dataset.p, 0));
 $('#lang').onclick = () => { const e = R.classList.toggle('en'); try { localStorage.setItem('touch_motion_lang', e ? 'en' : 'zh'); } catch (x) { /* private mode */ } if (rings) { rings.relabel(); road.relabel(); } };
@@ -108,7 +113,7 @@ const letGo = () => { if (rings) rings.st.grab = road.st.grab = false; };
 const ptr = { x: .5, y: .4, last: -99, down: null };
 addEventListener('pointermove', e => { ptr.x = e.clientX / innerWidth; ptr.y = e.clientY / innerHeight; ptr.last = now;
   if (ptr.down) { const dx = e.clientX - ptr.down.lx, dy = e.clientY - ptr.down.ly; ptr.down.lx = e.clientX; ptr.down.ly = e.clientY; ptr.down.dist += Math.abs(dx) + Math.abs(dy); if (world() && !open) world().drag(dx, dy); } });
-addEventListener('pointerdown', e => { if (e.button || e.target.closest('button,#sheet')) return; ptr.x = e.clientX / innerWidth; ptr.y = e.clientY / innerHeight; ptr.last = now; ptr.down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, dist: 0 }; if (world()) world().st.grab = true; });
+addEventListener('pointerdown', e => { if (e.button || e.target.closest('button,a,#sheet')) return; ptr.x = e.clientX / innerWidth; ptr.y = e.clientY / innerHeight; ptr.last = now; ptr.down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, dist: 0 }; if (world()) world().st.grab = true; });
 addEventListener('pointerup', e => { const d = ptr.down; ptr.down = null; letGo(); if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y;
   if (open) { if (d.dist < 10) hide(); return; }
   if (d.dist < 10) { const wd = world(); if (wd) { const i = wd.pick(ptr.x * 2 - 1, 1 - ptr.y * 2); if (i >= 0) return i + 1 === step ? show(0) : go(page, i + 1); } next(); }
@@ -162,7 +167,7 @@ function draw(t) {
   const m = /^#([123])-(\d+)$/.exec(location.hash); if (m) { page = +m[1] - 1; step = Math.min(+m[2], PAGES[page].steps - 1); }
   gl = new THREE.WebGLRenderer({ canvas: $('#gl'), antialias: true, stencil: true, powerPreference: 'high-performance' });
   gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap; gl.toneMapping = THREE.NeutralToneMapping; gl.toneMappingExposure = 1.02;
-  pics = await makePictures(stageSrc); await document.fonts.load('600 80px Sora', 'Level').catch(() => {}); rings = makeSteps(gl); road = makeRoad(gl, rings.scene.environment); size(); gl.compile(rings.scene, rings.cam); gl.compile(road.scene, road.cam);
+  pics = await makePictures(stageSrc); await document.fonts.load('600 80px Sora', 'Level').catch(() => {}); rings = makeSteps(gl); road = (LOOKS[TRY] || makeRoad)(gl, rings.scene.environment); size(); gl.compile(rings.scene, rings.cam); gl.compile(road.scene, road.cam);
   await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 1500))]);
   requestAnimationFrame(t => { prevT = t / 1000; paint(); frame(t); });
 })();

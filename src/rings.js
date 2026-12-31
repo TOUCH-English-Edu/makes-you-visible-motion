@@ -51,9 +51,9 @@ export function makeRings(renderer) {
       });
       core.position.y = .02 + Math.sin(t * 1.2) * .03; core.scale.setScalar(1 + (step === 0 ? .06 * Math.pow(Math.max(0, Math.sin(t * 1.15 + .5)), 6) : 0));
       st.zoom = damp(st.zoom, step === 0 ? 1 : [.8, .84, .88, .94, 1][step - 1], 2 * k, dt);
-      const asp = w / h, dist = Math.max(9.4, 2.85 / (Math.tan(Math.PI / 12) * asp * (port ? .93 : .5))) * st.zoom;
+      const asp = w / h, dist = Math.max(9.4, 2.85 / (Math.tan(Math.PI / 12) * asp * (port ? (step ? .8 : .93) : .5))) * st.zoom;
       cam.aspect = asp; cam.position.set(Math.sin(st.yaw) * Math.cos(st.pitch) * dist, Math.sin(st.pitch) * dist, Math.cos(st.yaw) * Math.cos(st.pitch) * dist); cam.lookAt(0, 0, 0);
-      cam.setViewOffset(w, h, port ? 0 : -w * .215, port ? h * .2 : h * .035, w, h); cam.updateProjectionMatrix();
+      cam.setViewOffset(w, h, port ? 0 : -w * .215, port ? h * (step ? .265 : .2) : h * .035, w, h); cam.updateProjectionMatrix();
     },
   };
 }

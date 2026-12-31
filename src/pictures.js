@@ -48,11 +48,12 @@ void main(){
   col=mix(col,mix(vec3(.24,.34,.56),vec3(.86,.89,.95),uDawn),smoothstep(.46,.78,f)*val*.42*(1.-p.r));
   // the stone steps light up as far as the learner has come
   float on=1.-smoothstep(uGo-.012,uGo+.004,p.g); float front=exp(-pow((p.g-uGo+.012)/.022,2.))*step(p.g,uGo+.03);
-  vec3 stone=c*vec3(1.16,1.18,1.24)+vec3(.13,.15,.2)*l; 
-  col=mix(col,stone*(1.+front*.35*(1.-uEnd)),p.r*on*.94);
+  vec3 stone=c*vec3(1.16,1.18,1.24)+vec3(.13,.15,.2)*l*(1.-uDawn*.6); 
+  col=mix(col,stone*(1.+front*.35*(1.-uEnd)*(1.-uDawn*.8)),p.r*on*.94);
   col+=vec3(.55,.68,1.)*p.b*on*(.2+.16*front)*(1.-uDawn*.65)*(1.-p.r);
   col+=vec3(1.,.8,.66)*gl*uEnd*(.13+.02*sin(uTime*.7));
   float shade=exp(-dot((s-vec2(.2,.3))*vec2(1.25,1.5),(s-vec2(.2,.3))*vec2(1.25,1.5))*2.6); col*=1.-shade*.3;
+  col*=1.-(1.-smoothstep(0.,.17,s.y))*.34*uDawn;
   col*=1.-smoothstep(.82,.98,s.y)*(.45+.25*(1.-smoothstep(0.,.35,s.x)));
   col+=grain(gl_FragCoord.xy)*.014;
   gl_FragColor=vec4(col,1.);

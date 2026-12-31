@@ -44,7 +44,7 @@ function go(p, s) {
   veil.col.set(PAGES[p].tone === 'light' ? '#F4F6FB' : '#0A1A40').convertLinearToSRGB(); veil.dir = 1;
   veil.then = () => { page = p; step = s; snap = true; size(); paint(); busy = false; };
 }
-const next = () => step < PAGES[page].steps - 1 ? go(page, step + 1) : go(page + 1, 0);
+const next = () => step < PAGES[page].steps - 1 ? go(page, step + 1) : page < PAGES.length - 1 && go(page + 1, 0);
 const prev = () => step ? go(page, step - 1) : page && go(page - 1, PAGES[page - 1].steps - 1);
 $('#next').onclick = next; $('#prev').onclick = prev;
 $$('#cNav button,#marks button').forEach(b => b.onclick = () => go(page, +b.dataset.s));
@@ -95,10 +95,10 @@ function draw(t) {
   else {
     const pic = page ? pics.hu : pics.su, sx = asp > I ? 1 : asp / I, sy = asp > I ? I / asp : 1;
     let tx = .5, ty = .5, z = 1, dy = 0;
-    if (page === 0) { z = step === 2 ? 1.2 : step === 1 ? 1.05 : 1; tx = port ? .71 : step === 2 ? .56 : .5; ty = step === 2 ? .47 : .5; dy = port ? -.17 : 0; }
+    if (page === 0) { z = step === 2 ? 1.2 : step === 1 ? 1.05 : 1; tx = port ? .71 : step === 2 ? .56 : .5; ty = step === 2 ? .47 : .5; dy = port ? (step === 2 ? -.17 : -.115) : 0; }
     else if (step > 0 && step < 6) { const l = LEVELS[step - 1]; z = port ? 1 : 1.34; tx = l.x - (port ? .04 : .2) * sx / z; ty = l.y - (port ? .2 : .2) * sy / z; dy = port ? 0 : 0; }
     else { tx = step ? .7 : .5; z = step && !port ? 1.1 : 1; ty = .45; }
-    if (port && page === 2) { ty = .5; dy = -.2 + (step > 0 && step < 6 ? (LEVELS[step - 1].y - .6) * .3 : 0); if (!step) tx = .3; if (step === 6) tx = .84; }
+    if (port && page === 2) { ty = .5; dy = step > 0 && step < 6 ? Math.min(0, LEVELS[step - 1].y - .16 - .5) : -.2; if (!step) tx = .3; if (step === 6) tx = .84; }
     const hx = sx / z / 2, hy = sy / z / 2; tx = Math.min(1 - hx, Math.max(hx, tx)); ty = Math.min(1 - hy, Math.max(hy, ty)) + dy;
     const k = page ? 1.25 : .9; cam.x = damp(cam.x, tx, k, dt); cam.y = damp(cam.y, ty, k, dt); cam.z = damp(cam.z, z, k, dt);
     const idle = t - ptr.last > 3.5, live = still.matches ? 0 : 1;

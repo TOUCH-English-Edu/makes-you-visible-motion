@@ -13,6 +13,7 @@ const RADII = [.6, 1.08, 1.56, 2.04, 2.52], LINES = 9, GAP = .041;
 const AMP = [.045, .07, .1, .125, .145];             // how lively the newest ring is
 const DUCK = [.04, .2, .42, .62, .82];               // the words on a step move down, clear of the rings above it
 const PALE = new THREE.Color('#D5DDEE');
+const GLOW = ['#F6C757', '#5FC07D', '#5DB9F4', '#F78B73', '#5E7FCB'];   // the level colours as light
 const START = new THREE.Vector3(X(0) - 1.35, BALL, .25);
 
 const WAVE = `uniform float uT,uAmp; attribute float line;
@@ -25,7 +26,15 @@ export function makeSteps(renderer) {
   const clip = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)];
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, .1, 140);
   const env = new RoomEnvironment(), pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(env, .04).texture; scene.environmentIntensity = .62; env.dispose(); pm.dispose();
-  scene.background = new THREE.Color('#F4F6FB');
+  // the veil: five soft lights behind the steps, each one comes on with its level
+  const gu = { uAsp: { value: 1 }, uP: { value: GLOW.map(() => new THREE.Vector4(.5, .5, .2, 0)) }, uC: { value: GLOW.map(c => new THREE.Color(c).convertLinearToSRGB()) } };
+  const veil = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: gu, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,1.,1.); }',
+    fragmentShader: `varying vec2 v; uniform float uAsp; uniform vec4 uP[5]; uniform vec3 uC[5];
+      void main(){ vec3 sum=vec3(0.); float w=0., keep=1.;
+        for(int i=0;i<5;i++){ vec2 d=(v-uP[i].xy)*vec2(uAsp,1.); float a=uP[i].w*exp(-dot(d,d)/(uP[i].z*uP[i].z)); sum+=uC[i]*a; w+=a; keep*=1.-min(a,1.); }
+        vec3 c=mix(vec3(.957,.965,.984),sum/max(w,.0001),(1.-keep)*smoothstep(.02,.3,v.y));
+        c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/200.; gl_FragColor=vec4(c,1.); }` }));
+  veil.frustumCulled = false; veil.renderOrder = -10; scene.add(veil);
   const sun = new THREE.DirectionalLight('#ffffff', 2.3); sun.position.set(-4.5, 10, 6.5); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 7, bottom: -6, near: 1, far: 26 }); sun.shadow.radius = 6; sun.shadow.bias = -.0004; sun.shadow.normalBias = .025; scene.add(sun);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ color: '#0E2456', opacity: .13 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
@@ -49,6 +58,10 @@ export function makeSteps(renderer) {
       geo.setAttribute('color', new THREE.BufferAttribute(c, 3));
     }
     const mat = new THREE.MeshPhysicalMaterial({ color: col.clone(), vertexColors: true, roughness: .38, clearcoat: .55, clearcoatRoughness: .22, clippingPlanes: clip, clipShadows: true });
+    const haze = { value: i === 4 ? .035 : .06 };   // the frosted top of each step
+    mat.onBeforeCompile = sh => { sh.uniforms.uHaze = haze; sh.vertexShader = 'varying float vTop;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>\n vTop=smoothstep(${(bh / 2 - Math.min(top, 1.5) * .8).toFixed(3)},${(bh / 2).toFixed(3)},position.y);`);
+      sh.fragmentShader = 'varying float vTop; uniform float uHaze;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),uHaze*vTop);'); };
+    mat.customProgramCacheKey = () => 'step' + i;
     const mesh = new THREE.Mesh(geo, mat); mesh.position.y = -bh / 2; mesh.castShadow = mesh.receiveShadow = true; mesh.userData.i = i; grp.add(mesh);
     const cv = document.createElement('canvas'); cv.width = BW * 400; cv.height = Math.round(top * 400); face(i, cv);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
@@ -73,7 +86,7 @@ export function makeSteps(renderer) {
   const ball = new THREE.Mesh(new THREE.SphereGeometry(BALL, 64, 64), new THREE.MeshPhysicalMaterial({ color: '#E0303B', roughness: .25, clearcoat: 1, clearcoatRoughness: .08 })); ball.castShadow = true; scene.add(ball);
 
   const st = { yaw: 0, pitch: 0, grab: false }, hop = { k: 1, from: START.clone(), step: -1 }, view = { x: 0, y: 1, d: 12, ox: 0, oy: 0, yaw: -.3, pitch: .3 }, ray = new THREE.Raycaster();
-  const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), ease = k => k * k * (3 - 2 * k), to = new THREE.Vector3();
+  const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt)), ease = k => k * k * (3 - 2 * k), to = new THREE.Vector3(), gp = new THREE.Vector3();
   return {
     scene, cam, st,
     relabel() { blocks.forEach((b, i) => { face(i, b.cv); b.tex.needsUpdate = true; }); },
@@ -112,7 +125,10 @@ export function makeSteps(renderer) {
       for (const q in v) view[q] = damp(view[q], v[q], 1.7 * k, dt);
       const yaw = view.yaw + st.yaw + Math.sin(t * .22) * .025, pitch = Math.max(.05, view.pitch + st.pitch);
       cam.aspect = asp; cam.position.set(view.x + Math.sin(yaw) * Math.cos(pitch) * view.d, view.y + Math.sin(pitch) * view.d, Math.cos(yaw) * Math.cos(pitch) * view.d); cam.lookAt(view.x, view.y, 0);
-      cam.setViewOffset(w, h, -w * view.ox, -h * view.oy, w, h); cam.updateProjectionMatrix();
+      cam.setViewOffset(w, h, -w * view.ox, -h * view.oy, w, h); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+      gu.uAsp.value = asp;
+      blocks.forEach((b, i) => { const now = i === lv && !all, p = gu.uP.value[i]; gp.set(X(i) + Math.sin(t * .23 + i * 2) * .18, TOPS[i] * (all ? .95 : 1) + Math.sin(t * .19 + i) * .15, -1.2).project(cam);
+        p.x = gp.x * .5 + .5; p.y = gp.y * .5 + .5; p.z = (all ? 1.55 : now ? 2.2 + lv * .22 : 1.6) / (view.d * Math.tan(Math.PI / 12) * 2); p.w = damp(p.w, b.on * (all ? .5 : now ? .5 : .36), 2.4 * k, dt); });
     },
   };
 }

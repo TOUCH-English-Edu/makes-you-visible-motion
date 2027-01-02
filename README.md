@@ -1,12 +1,10 @@
 # TOUCH English: motion version (pilot)
 
-An animated, separate version of the "Makes You Visible" advisor deck. It does not touch or depend on the original deck.
+The "Makes You Visible" advisor deck with real 3D depth, on its own link. The original deck is not changed by it.
 
-- `node build.mjs` bundles `src/` and `art/` into one offline `index.html`.
-- Keys: arrows, Space, PageUp/PageDown (clicker), F for full screen. Drag turns the steps; tap a step to jump to that level.
-- On a level: Enter, the button, or a tap on the current step opens the pop-up; next/back walk its tabs, then close it; Esc closes.
-- `node pull-content.mjs` copies the pop-up wording from the original deck into `src/detail.js`.
-- Three pages: Opening, Levels (the five steps with the 5C rings on top), and System (the learning system: one road, eight stops; three mirrors, three stages, the online system, the final review).
-- System wording is in `src/road-data.js`, taken from the original deck. This repo is public: no colleague names or photos and no student account links in it. The first three-page version is the git tag `v1-three-pages`; `src/rings.js` and `art/hill.webp` belong to it and are not in the build.
-- `#page-step` in the address opens a given point, e.g. `#2-3`.
-- Comparing looks: `?try=a`, `b` or `c` (`src/try.js`) shows three looks for the System page. When Marco picks one, make it the page and delete the others.
+- `index.html` reads the published live deck each time it opens and adds `skin.js` on top. Words, prices, pop-ups, menus and settings are the deck's own and always current; nothing of the deck is copied into this public repo. It needs the internet.
+- `node build.mjs` bundles `src/` into `index.html` and `skin.js`.
+- `src/skin.js` (pages), `src/scene.js` (road and steps), `src/emblem.js` (the picture at the top of each system pop-up), `src/skin.css` (depth for cards and pop-ups).
+- Rule: only the outer look. Never rewrite, move or redraw the content of a page or pop-up.
+- If 3D is not available, or the deck's layout changes so that something is not found, the deck simply shows its normal look. Zoom mode and "reduce motion" stop the movement.
+- Earlier versions with their own pages: tags `v1-three-pages` and `v2-own-pages`.

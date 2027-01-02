@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>TOUCH English · Makes You Visible (Motion)</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#F4F6FB;color:#46557A;font:400 16px/1.6 Inter,"PingFang SC","Microsoft YaHei",sans-serif;text-align:center}a{color:#1B3A8A}</style>
+</head>
+<body>
+<p id="msg" role="status">Loading… 正在打开…</p>
+<script>
+// The deck itself is not copied here: it is read from the published deck every time, so its words, prices and pop-ups
+// are always the current ones. This page only adds skin.js (the 3D look) on top of it.
+(function () {
+  var DECK = 'https://touchenglish.github.io/TOUCH-Makes.You.Visible/';
+  fetch(DECK).then(function (r) { if (!r.ok) throw r.status; return r.text(); }).then(function (t) {
+    t = t.replace(/(["'(=])assets\//g, '$1' + DECK + 'assets/');
+    var end = t.lastIndexOf('</body>'); if (end < 0) throw 'no body';
+    t = t.slice(0, end) + '<script src="skin.js?v=SKIN_HASH"><\/script>' + t.slice(end);
+    document.open(); document.write(t); document.close();
+  }).catch(function () {
+    document.getElementById('msg').innerHTML = 'Could not open the deck. Check the internet, then reload.<br>打不开，请检查网络后刷新。<br><a href="' + DECK + '">Open the normal version 打开普通版</a>';
+  });
+})();
+</script>
+</body>
+</html>
